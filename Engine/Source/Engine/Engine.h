@@ -18,6 +18,7 @@
 #include "Graphics/Scene/Sample.h"
 #include "Graphics/Scene/World.h"
 #include "Graphics/Scene/Space.h"
+#include "Graphics/Scene/Icon.h"
 #include "UserInterface/Default.h"
 #include "UserInterface/Hierarchy.h"
 #include "Time/Time.h"
@@ -28,7 +29,14 @@ namespace Engine
 	{
 		Sample,
 		World,
-		Space
+		Space,
+		Icon
+	};
+
+	enum class UI
+	{
+		Enable,
+		Disable
 	};
 
 	class Engine
@@ -44,11 +52,12 @@ namespace Engine
 		Sample* sample;
 		World* world;
 		Space* space;
+		Icon* icon;
 
 		SceneType activeSceneType;
 
 	public:
-		Engine(const Core::AppData& appData, SceneType initialSceneType = SceneType::Sample);
+		Engine(const Core::AppData& appData, SceneType initialSceneType = SceneType::Sample, UI ui = UI::Enable);
 		virtual ~Engine();
 
 		void Render();

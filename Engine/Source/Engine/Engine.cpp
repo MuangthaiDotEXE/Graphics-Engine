@@ -1,12 +1,16 @@
 #include "Engine.h"
 
-Engine::Engine::Engine(const Core::AppData& appData, SceneType initialSceneType)
+Engine::Engine::Engine(const Core::AppData& appData, SceneType initialSceneType, UI ui)
 	: app(appData), uiLayer(app.window.get())
 {
 	Core::Log::Info("Engine", "Initialize engine...");
 
 	InitializeScene(initialSceneType);
-	CreateUIs();
+	
+	if (ui == UI::Enable)
+	{
+		CreateUIs();
+	}
 }
 
 Engine::Engine::~Engine()
@@ -86,6 +90,7 @@ std::unique_ptr<Engine::Scene> Engine::Engine::CreateScene(SceneType sceneType)
 	case SceneType::Sample: return std::make_unique<Sample>(app);
 	case SceneType::World: return std::make_unique<World>(app);
 	case SceneType::Space: return std::make_unique<Space>(app);
+	case SceneType::Icon: return std::make_unique<Icon>(app);
 	}
 
 	return nullptr;
@@ -103,4 +108,5 @@ void Engine::Engine::InitializeScene(SceneType sceneType)
 	sample = dynamic_cast<Sample*>(scene.get());
 	world = dynamic_cast<World*>(scene.get());
 	space = dynamic_cast<Space*>(scene.get());
+	icon = dynamic_cast<Icon*>(scene.get());
 }

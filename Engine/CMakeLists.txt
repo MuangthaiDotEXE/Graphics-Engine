@@ -18,6 +18,8 @@ set(SOURCES
 	"Source/Engine/Graphics/Scene/World.cpp"
 	"Source/Engine/Graphics/Scene/Space.h"
 	"Source/Engine/Graphics/Scene/Space.cpp"
+	"Source/Engine/Graphics/Scene/Icon.h"
+	"Source/Engine/Graphics/Scene/Icon.cpp"
 	"Source/Engine/Graphics/Object/Object.h"
 	"Source/Engine/Graphics/Object/Object.cpp"
 	"Source/Engine/Graphics/Object/Mesh/Mesh.h"

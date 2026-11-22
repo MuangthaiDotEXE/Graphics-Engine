@@ -21,6 +21,7 @@ namespace
 		ProjectDirectory "/Asset/Specular/Prototype_Texture_specular.png",    // Bottom face
 		ProjectDirectory "/Asset/Specular/Prototype_Texture_specular.png"     // Top face
 	};
+
 	static const std::array<std::string, 6> cubeTexture
 	{
 		ProjectDirectory "/Asset/Texture/Red_Brick_Texture.png",    // Front face
