@@ -8,3 +8,6 @@
 
 ### Lead developer
 	Anakorn Songsatain (Github username: MuangthaiDotEXE)
+
+### Lead designer
+	Anakorn Songsatain (Github username: MuangthaiDotEXE)

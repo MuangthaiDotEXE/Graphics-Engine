@@ -7,8 +7,8 @@
 #include <windows.h>
 #endif
 
-#include "Engine.h"
-#include "Clock/Clock.h"
+#include "Engine/Engine.h"
+#include "Engine/Clock/Clock.h"
 
 int main(int argc, char** argv)
 {
@@ -83,7 +83,7 @@ int main(int argc, char** argv)
 	}
 	catch (const std::exception& exception)
 	{
-		std::print(stderr, "\033[31m[Error] An exception was thrown: {}\033[0m\n", exception.what());
+		Core::Log::Critical("Application", std::format("An exception was thrown: {}", exception.what()));
 
 		return 1;
 	}

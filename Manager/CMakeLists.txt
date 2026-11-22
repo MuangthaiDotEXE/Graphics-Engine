@@ -1,7 +1,7 @@
 set(SOURCES
 	"Source/Main.cpp"
-	"Source/Manager.h"
-	"Source/Manager.cpp"
+	"Source/Manager/Manager.h"
+	"Source/Manager/Manager.cpp"
 )
 
 add_executable(Manager)
