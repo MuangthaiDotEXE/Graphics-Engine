@@ -1,7 +1,7 @@
 #pragma once
 
-#ifndef ENGINE_WORLD_H
-#define ENGINE_WORLD_H
+#ifndef ENGINE_WORLD_SCENE_H
+#define ENGINE_WORLD_SCENE_H
 
 #include "App/Graphics/Shader/FBO.h"
 #include "App/App.h"

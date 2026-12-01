@@ -1,7 +1,7 @@
 #pragma once
 
-#ifndef ENGINE_SAMPLE_H
-#define ENGINE_SAMPLE_H
+#ifndef ENGINE_SAMPLE_SCENE_H
+#define ENGINE_SAMPLE_SCENE_H
 
 #include <array>
 #include <vector>

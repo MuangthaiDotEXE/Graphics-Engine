@@ -1,7 +1,7 @@
 #pragma once
 
-#ifndef ENGINE_ICON_H
-#define ENGINE_ICON_H
+#ifndef ENGINE_ICON_SCENE_H
+#define ENGINE_ICON_SCENE_H
 
 #include <array>
 #include <vector>
