@@ -6,8 +6,8 @@ Core::Shader::Shader(const std::string& vertexPath, const std::string& fragmentP
 
     if (std::filesystem::exists(vertexPath) && std::filesystem::exists(fragmentPath))
     {
-        vertexCode = ReadFile(vertexPath);
-        fragmentCode = ReadFile(fragmentPath);
+        vertexCode = Utility::ReadFile(vertexPath);
+        fragmentCode = Utility::ReadFile(fragmentPath);
     }
     else
     {

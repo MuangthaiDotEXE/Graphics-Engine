@@ -125,6 +125,7 @@ Core::Window::Window(const WindowData& windowData, GraphicsAPI graphicsAPI)
 		if (!glfwVulkanSupported())
 		{
 			glfwTerminate();
+
 			Log::Critical("GRAPHICS", "Vulkan graphics API is not supported");
 			throw std::runtime_error("Vulkan graphics API is not supported (GLFW windowing API)\n");
 		}
@@ -140,6 +141,7 @@ Core::Window::Window(const WindowData& windowData, GraphicsAPI graphicsAPI)
 	if (window == nullptr || !window)
 	{
 		glfwTerminate();
+
 		Log::Critical("Window", "Failed to create window");
 		throw std::runtime_error("Failed to create window (GLFW windowing API)\n");
 	}
@@ -228,13 +230,13 @@ Core::Window::~Window()
 	SaveState();
 
 #ifdef _WIN32
-	if (hwnd != nullptr)
+	if (hwnd)
 	{
 		RemoveWindowSubclass(hwnd, ThemeSubclassProcess, 1);
 	}
 #endif
 
-	if (window != nullptr)
+	if (window)
 	{
 		glfwDestroyWindow(window);
 	}
