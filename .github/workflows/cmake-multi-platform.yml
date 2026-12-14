@@ -71,13 +71,20 @@ jobs:
           gcc-14 \
           g++-14
 
+    # Windows: Install unzip
+    - name: Install unzip
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: | 
+        choco install unzip -y
+
     # Windows: Install Vulkan SDK
     - name: Install Vulkan SDK
       if: runner.os == 'Windows'
       uses: humbletim/setup-vulkan-sdk@v1.2.1
       with:
-        vulkan-query-version: 1.4.350.0
-        vulkan-components: Vulkan-Headers, Vulkan-Loader
+        vulkan-query-version: latest
+        vulkan-components: Vulkan-Headers, Vulkan-Loader, Glslang, SPIRV-Cross, SPIRV-Tools, SPIRV-Reflect, SPIRV-Headers
         vulkan-use-cache: true
 
     - name: Set reusable strings
