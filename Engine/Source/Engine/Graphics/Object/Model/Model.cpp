@@ -23,30 +23,47 @@ namespace
 		return string.size() >= suffix.size() && string.compare(string.size() - suffix.size(), suffix.size(), suffix) == 0;
 	}
 
+	std::string Trim(const std::string& string)
+	{
+		const size_t first = string.find_first_not_of(" \t\r\n");
+		if (first == std::string::npos)
+		{
+			return {};
+		}
+
+		const size_t last = string.find_last_not_of(" \t\r\n");
+		return string.substr(first, last - first + 1);
+	}
+
+	bool IsImageExtension(const std::string& lowerExtension)
+	{
+		return lowerExtension == ".png" || lowerExtension == ".jpg" || lowerExtension == ".jpeg" || lowerExtension == ".tga" || lowerExtension == ".bmp";
+	}
+
 	glm::mat4 ToGLM(const aiMatrix4x4& matrix)
 	{
 		return glm::mat4(
-			matrix.a1, matrix.b1, matrix.c1, matrix.d1, 
+			matrix.a1, matrix.b1, matrix.c1, matrix.d1,
 			matrix.a2, matrix.b2, matrix.c2, matrix.d2,
-			matrix.a3, matrix.b3, matrix.c3, matrix.d3, 
+			matrix.a3, matrix.b3, matrix.c3, matrix.d3,
 			matrix.a4, matrix.b4, matrix.c4, matrix.d4
-			);
+		);
 	}
 
-	GLint ToGLWrap(aiTextureMapMode mode)
+	GLint ToGLWrap(aiTextureMapMode mode, bool colorMap)
 	{
 		switch (mode)
 		{
 		case aiTextureMapMode_Mirror: return GL_MIRRORED_REPEAT;
 		case aiTextureMapMode_Clamp: return GL_CLAMP_TO_EDGE;
-		case aiTextureMapMode_Decal: return GL_CLAMP_TO_BORDER;
+		case aiTextureMapMode_Decal: return colorMap ? GL_CLAMP_TO_BORDER : GL_CLAMP_TO_EDGE;
 		default: return GL_REPEAT;
 		}
 	}
 
 	int ParseLodLevel(const std::string& lowerName)
 	{
-		const size_t position = lowerName.find("_lod");
+		const size_t position = lowerName.rfind("_lod");
 		if (position == std::string::npos)
 		{
 			return -1;
@@ -93,6 +110,11 @@ Engine::Model::Model(const std::string& path, const ModelImportOptions& options,
 	: Mesh(vertexShader, fragmentShader, EmptyVertices(), EmptyIndices(), std::nullopt, std::nullopt), options(options), filePath(path)
 {
 	name = std::filesystem::path(path).stem().string();
+	Initialize();
+}
+
+void Engine::Model::Initialize()
+{
 	CacheUniforms();
 	Load();
 }
@@ -107,14 +129,14 @@ void Engine::Model::CacheUniforms()
 		};
 
 	uniform.model = location("model");
-	uniform.view = location("view");
-	uniform.projection = location("projection");
+	uniform.cameraMatrix = location("cameraMatrix");
 	uniform.normalMatrix = location("normalMatrix");
 	uniform.tbnSign = location("tbnSign");
-	uniform.viewPosition = location("viewPosition");
-	uniform.lightDirection = location("lightDirection");
+	uniform.cameraPosition = location("cameraPosition");
+	uniform.lightPosition = location("lightPosition");
 	uniform.lightColor = location("lightColor");
 	uniform.ambientColor = location("ambientColor");
+	uniform.lightAttenuation = location("lightAttenuation");
 	uniform.applyGamma = location("applyGamma");
 	uniform.baseColor = location("baseColor");
 	uniform.specularColor = location("specularColor");
@@ -130,21 +152,25 @@ void Engine::Model::CacheUniforms()
 	uniform.useVertexColor = location("useVertexColor");
 	uniform.normalYSign = location("normalYSign");
 	uniform.occlusionUV1 = location("occlusionUV1");
+	uniform.opacityChannel = location("opacityChannel");
 	uniform.hasDiffuse = location("hasDiffuse");
 	uniform.hasNormal = location("hasNormal");
 	uniform.hasEmissive = location("hasEmissive");
 	uniform.hasOcclusion = location("hasOcclusion");
+	uniform.hasOpacity = location("hasOpacity");
 	uniform.diffuseSampler = location("diffuseSampler");
 	uniform.specularSampler = location("specularSampler");
 	uniform.normalSampler = location("normalSampler");
 	uniform.emissiveSampler = location("emissiveSampler");
 	uniform.occlusionSampler = location("occlusionSampler");
+	uniform.opacitySampler = location("opacitySampler");
 
 	glUniform1i(uniform.diffuseSampler, 0);
 	glUniform1i(uniform.specularSampler, 1);
 	glUniform1i(uniform.normalSampler, 2);
 	glUniform1i(uniform.emissiveSampler, 3);
 	glUniform1i(uniform.occlusionSampler, 4);
+	glUniform1i(uniform.opacitySampler, 5);
 }
 
 void Engine::Model::Load()
@@ -158,6 +184,11 @@ void Engine::Model::Load()
 	directory = std::filesystem::path(filePath).parent_path();
 	const std::string extension = Lower(std::filesystem::path(filePath).extension().string());
 	isGLTF = extension == ".gltf" || extension == ".glb";
+
+	if (extension == ".obj")
+	{
+		CheckObjMaterialLibrary();
+	}
 
 	Assimp::Importer importer;
 	importer.SetPropertyFloat(AI_CONFIG_PP_GSN_MAX_SMOOTHING_ANGLE, options.smoothingAngle);
@@ -198,24 +229,73 @@ void Engine::Model::Load()
 
 	ProcessNode(scene, scene->mRootNode, glm::mat4(1.0f));
 
+	if (!anyTextureRequested && !meshes.empty())
+	{
+		currentMaterial = "(all)";
+		ReportIssue("", "no material references a texture and none could be found by name in the model's folder (for OBJ: the .mtl needs map_Kd lines, or name the images after the materials)");
+	}
+
 	glm::vec3 minB(std::numeric_limits<float>::max());
 	glm::vec3 maxB(std::numeric_limits<float>::lowest());
 
-	for (DrawItem& item : drawItems)
-	{
-		const GPUMesh& mesh = *meshes[item.mesh];
-		const glm::vec3 low = mesh.boundsMin, high = mesh.boundsMax;
-
-		for (int i = 0; i < 8; ++i)
+	auto computeBounds = [&]()
 		{
-			const glm::vec3 corner(i & 1 ? high.x : low.x, i & 2 ? high.y : low.y, i & 4 ? high.z : low.z);
-			const glm::vec3 p = glm::vec3(item.matrix * glm::vec4(corner, 1.0f));
+			minB = glm::vec3(std::numeric_limits<float>::max());
+			maxB = glm::vec3(std::numeric_limits<float>::lowest());
 
-			minB = glm::min(minB, p);
-			maxB = glm::max(maxB, p);
+			for (DrawItem& item : drawItems)
+			{
+				const GPUMesh& mesh = *meshes[item.mesh];
+				const glm::vec3 low = mesh.boundsMin, high = mesh.boundsMax;
+
+				for (int i = 0; i < 8; ++i)
+				{
+					const glm::vec3 corner(i & 1 ? high.x : low.x, i & 2 ? high.y : low.y, i & 4 ? high.z : low.z);
+					const glm::vec3 p = glm::vec3(item.matrix * glm::vec4(corner, 1.0f));
+
+					minB = glm::min(minB, p);
+					maxB = glm::max(maxB, p);
+				}
+
+				item.localCenter = glm::vec3(item.matrix * glm::vec4((low + high) * 0.5f, 1.0f));
+			}
+		};
+
+	computeBounds();
+
+	if (!drawItems.empty() && (options.fitSize > 0.0f || options.centerXZ || options.placeOnGround))
+	{
+		const glm::vec3 size = maxB - minB;
+		const glm::vec3 center = (minB + maxB) * 0.5f;
+
+		float s = 1.0f;
+		if (options.fitSize > 0.0f)
+		{
+			const float largest = std::max({ size.x, size.y, size.z });
+			if (largest > 0.0f)
+			{
+				s = options.fitSize / largest;
+			}
 		}
 
-		item.localCenter = glm::vec3(item.matrix * glm::vec4((low + high) * 0.5f, 1.0f));
+		glm::vec3 offset(0.0f);
+		if (options.centerXZ)
+		{
+			offset.x = -center.x * s;
+			offset.z = -center.z * s;
+		}
+		if (options.placeOnGround)
+		{
+			offset.y = -minB.y * s;
+		}
+
+		const glm::mat4 fix = glm::translate(glm::mat4(1.0f), offset) * glm::scale(glm::mat4(1.0f), glm::vec3(s));
+		for (DrawItem& item : drawItems)
+		{
+			item.matrix = fix * item.matrix;
+		}
+
+		computeBounds();
 	}
 
 	if (!drawItems.empty())
@@ -241,6 +321,11 @@ void Engine::Model::Load()
 
 	aiToGpu.clear();
 	loaded = !drawItems.empty();
+
+	if (!textureIssues.empty())
+	{
+		Core::Log::Warn("Model", std::format("'{}': {} texture problem(s). Use GetTextureIssues() / GetMaterialReport() for details", filePath, textureIssues.size()));
+	}
 
 	if (!loaded)
 	{
@@ -310,7 +395,7 @@ glm::mat4 Engine::Model::ComputeImportMatrix(const aiScene* scene) const
 	{
 	case UpAxis::X: axis = 0; break;
 	case UpAxis::Y: axis = 1; break;
-	case UpAxis::Z: axis = 1; break;
+	case UpAxis::Z: axis = 2; break;
 	case UpAxis::Auto:
 		if (!isGLTF && scene->mMetaData)
 		{
@@ -409,6 +494,7 @@ void Engine::Model::LoadMaterial(const aiScene* scene, const aiMaterial* source,
 	{
 		material.name = string.C_Str();
 	}
+	currentMaterial = material.name.empty() ? "(unnamed)" : material.name;
 
 	aiColor4D color;
 	if (source->Get(AI_MATKEY_BASE_COLOR, color) == AI_SUCCESS || source->Get(AI_MATKEY_COLOR_DIFFUSE, color) == AI_SUCCESS)
@@ -450,6 +536,11 @@ void Engine::Model::LoadMaterial(const aiScene* scene, const aiMaterial* source,
 	unsigned uv = 0;
 
 	material.diffuse = FindTexture(scene, source, { aiTextureType_BASE_COLOR, aiTextureType_DIFFUSE }, true);
+
+	if (material.diffuse && glm::length(glm::vec3(material.baseColor)) < 1e-4f)
+	{
+		material.baseColor = glm::vec4(1.0f, 1.0f, 1.0f, material.baseColor.a);
+	}
 
 	if (options.treatHeightAsNormal)
 	{
@@ -494,12 +585,123 @@ void Engine::Model::LoadMaterial(const aiScene* scene, const aiMaterial* source,
 		material.specular = gloss;
 	}
 
+	if (material.specularMode == 1 && glm::length(material.specularColor) == 0.0f)
+	{
+		material.specularColor = glm::vec3(1.0f);
+	}
+
 	material.alphaMode = AlphaMode::Opaque;
 	float opacity = 1.0f;
 	if (source->Get(AI_MATKEY_OPACITY, opacity) == AI_SUCCESS && opacity > 0.0f && opacity < 1.0f)
 	{
 		material.baseColor.a *= opacity;
 		material.alphaMode = AlphaMode::Blend;
+	}
+
+	std::shared_ptr<ModelTexture> opacityMap = FindTexture(scene, source, { aiTextureType_OPACITY }, false);
+	if (opacityMap && !(opacityMap->channels == 4 && material.diffuse && material.diffuse->channels == 4))
+	{
+		material.opacity = opacityMap;
+		material.opacityChannel = opacityMap->channels == 4 ? 3 : 0;
+
+		if (material.alphaMode == AlphaMode::Opaque)
+		{
+			material.alphaMode = AlphaMode::Mask;
+			material.alphaCutoff = 0.5f;
+		}
+	}
+
+	std::string discovered;
+	if (options.autoDiscoverTextures)
+	{
+		auto discover = [&](TextureSlot textureSlot, bool srgb, std::shared_ptr<ModelTexture>& target, const char* label)
+			{
+				if (target)
+				{
+					return false;
+				}
+
+				const std::filesystem::path found = DiscoverTexture(material.name, textureSlot);
+				if (found.empty())
+				{
+					return false;
+				}
+
+				target = LoadTexture(scene, found.string(), srgb, GL_REPEAT, GL_REPEAT);
+				if (!target)
+				{
+					return false;
+				}
+
+				discovered += std::format(" [auto {}: {}]", label, found.filename().string());
+				anyTextureRequested = true;
+				return true;
+			};
+
+		if (discover(TextureSlot::Diffuse, true, material.diffuse, "diffuse") && glm::length(glm::vec3(material.baseColor)) < 1e-4f)
+		{
+			material.baseColor = glm::vec4(1.0f, 1.0f, 1.0f, material.baseColor.a);
+		}
+
+		discover(TextureSlot::Normal, false, material.normal, "normal");
+
+		if (!material.usePBR && !material.specular && discover(TextureSlot::Specular, false, material.specular, "specular"))
+		{
+			material.specularMode = 1;
+			if (glm::length(material.specularColor) == 0.0f)
+			{
+				material.specularColor = glm::vec3(1.0f);
+			}
+		}
+
+		if (discover(TextureSlot::Emissive, true, material.emissive, "emissive") && glm::length(material.emissiveColor) == 0.0f)
+		{
+			material.emissiveColor = glm::vec3(1.0f);
+		}
+
+		discover(TextureSlot::Occlusion, false, material.occlusion, "occlusion");
+	}
+
+	auto wanted = [&](std::initializer_list<aiTextureType> types)
+		{
+			for (aiTextureType type : types)
+			{
+				if (source->GetTextureCount(type) > 0)
+				{
+					return true;
+				}
+			}
+
+			return false;
+		};
+	auto slot = [](const char* label, bool isWanted, bool found)
+		{
+			return std::format("{}: {}", label, found ? "ok" : isWanted ? "MISSING" : "not specified");
+		};
+
+	const bool diffuseWanted = wanted({ aiTextureType_BASE_COLOR, aiTextureType_DIFFUSE });
+	const bool specularWanted = wanted({ aiTextureType_SPECULAR, aiTextureType_SHININESS, aiTextureType_METALNESS, aiTextureType_DIFFUSE_ROUGHNESS });
+	const bool normalWanted = wanted({ aiTextureType_NORMALS, aiTextureType_NORMAL_CAMERA });
+	const bool heightWanted = wanted({ aiTextureType_HEIGHT });
+	const bool emissiveWanted = wanted({ aiTextureType_EMISSIVE, aiTextureType_EMISSION_COLOR });
+	const bool occlusionWanted = wanted({ aiTextureType_AMBIENT_OCCLUSION, aiTextureType_LIGHTMAP });
+	const bool opacityWanted = wanted({ aiTextureType_OPACITY });
+
+	anyTextureRequested = anyTextureRequested || diffuseWanted || specularWanted || normalWanted || heightWanted || emissiveWanted || occlusionWanted || opacityWanted;
+
+	const std::string normalStatus = material.normal ? "normal: ok" : normalWanted ? "normal: MISSING" : heightWanted ? "normal: bump/height map ignored (not a normal map)" : "normal: not specified";
+	material.report = std::format("{} | {} | {} | {} | {} | {}",
+		slot("diffuse", diffuseWanted, material.diffuse != nullptr),
+		slot("specular", specularWanted, material.specular != nullptr),
+		normalStatus,
+		slot("emissive", emissiveWanted, material.emissive != nullptr),
+		slot("occlusion", occlusionWanted, material.occlusion != nullptr),
+		slot("opacity", opacityWanted, opacityMap != nullptr));
+	material.report += discovered;
+
+	if (diffuseWanted && !material.diffuse && options.highlightMissingTextures)
+	{
+		material.baseColor = glm::vec4(1.0f, 0.0f, 1.0f, material.baseColor.a);
 	}
 
 #ifdef AI_MATKEY_GLTF_ALPHAMODE
@@ -527,11 +729,11 @@ void Engine::Model::LoadMaterial(const aiScene* scene, const aiMaterial* source,
 	}
 	else
 #endif
-	if (material.alphaMode == AlphaMode::Opaque && material.diffuse && material.diffuse->hasTransparency)
-	{
-		material.alphaMode = AlphaMode::Mask;
-		material.alphaCutoff = 0.5f;
-	}
+		if (material.alphaMode == AlphaMode::Opaque && material.diffuse && material.diffuse->hasTransparency)
+		{
+			material.alphaMode = AlphaMode::Mask;
+			material.alphaCutoff = 0.5f;
+		}
 }
 
 std::unique_ptr<Engine::Model::GPUMesh> Engine::Model::BuildMesh(const aiScene* scene, const aiMesh* mesh)
@@ -673,6 +875,13 @@ std::unique_ptr<Engine::Model::GPUMesh> Engine::Model::BuildMesh(const aiScene* 
 	triangleCount += indices.size() / 3;
 
 	EnsureMaterial(scene, gpu->material);
+
+	if (!mesh->HasTextureCoords(0) && materials[gpu->material].diffuse)
+	{
+		currentMaterial = materials[gpu->material].name;
+		ReportIssue("", std::format("mesh '{}' has a texture but no UV coordinates (no 'vt' data in the file), so it cannot be textured", mesh->mName.C_Str()));
+	}
+
 	return gpu;
 }
 
@@ -696,22 +905,29 @@ std::shared_ptr<Engine::ModelTexture> Engine::Model::FindTexture(const aiScene* 
 			continue;
 		}
 
-		std::shared_ptr<ModelTexture> texture = LoadTexture(scene, path.C_Str(), srgb, ToGLWrap(mode[0]), ToGLWrap(mode[1]));
-		if (texture)
+		std::shared_ptr<ModelTexture> texture = LoadTexture(scene, path.C_Str(), srgb, ToGLWrap(mode[0], srgb), ToGLWrap(mode[1], srgb));
+		if (!texture)
 		{
-			if (uvIndex)
-			{
-				*uvIndex = uv;
-			}
-
-			return texture;
+			continue;
 		}
+
+		if (type == aiTextureType_HEIGHT && !(texture->channels >= 3 && texture->looksLikeNormalMap))
+		{
+			continue;
+		}
+
+		if (uvIndex)
+		{
+			*uvIndex = uv;
+		}
+
+		return texture;
 	}
 
 	return nullptr;
 }
 
-std::shared_ptr<Engine::ModelTexture> Engine::Model::LoadTexture(const aiScene* scene, const std::string& rawPath, bool srgb, GLint wrapS, GLint wrapT, bool useBorderColor)
+std::shared_ptr<Engine::ModelTexture> Engine::Model::LoadTexture(const aiScene* scene, const std::string& rawPath, bool srgb, GLint wrapS, GLint wrapT)
 {
 	if (rawPath.empty())
 	{
@@ -730,6 +946,7 @@ std::shared_ptr<Engine::ModelTexture> Engine::Model::LoadTexture(const aiScene* 
 	std::unique_ptr<unsigned char, void(*)(void*)> decoded(nullptr, stbi_image_free);
 	std::vector<unsigned char> rawTexels;
 	const unsigned char* data = nullptr;
+	std::string failReason;
 
 	if (const aiTexture* embedded = scene->GetEmbeddedTexture(rawPath.c_str()))
 	{
@@ -764,12 +981,31 @@ std::shared_ptr<Engine::ModelTexture> Engine::Model::LoadTexture(const aiScene* 
 		{
 			decoded.reset(stbi_load(resolved.string().c_str(), &width, &height, &channels, 0));
 			data = decoded.get();
+
+			if (!data)
+			{
+				const std::string extension = Lower(resolved.extension().string());
+				const char* stbReason = stbi_failure_reason();
+
+				if (!IsImageExtension(extension))
+				{
+					failReason = std::format("found '{}' but the format '{}' is not supported, convert it to png/jpg/tga/bmp", resolved.string(), extension);
+				}
+				else
+				{
+					failReason = std::format("found '{}' but it could not be decoded ({})", resolved.string(), stbReason ? stbReason : "unknown error");
+				}
+			}
+		}
+		else
+		{
+			failReason = "file not found (searched next to the model, in texture folders and in subfolders)";
 		}
 	}
 
 	if (!data || width <= 0 || height <= 0 || channels < 1 || channels > 4)
 	{
-		Core::Log::Warn("Model", std::format("Texture '{}' could not be loaded (searched next to '{}'), falling back", rawPath, filePath));
+		ReportIssue(rawPath, failReason.empty() ? std::string("embedded texture data could not be decoded") : failReason);
 		textureCache[key] = nullptr;
 
 		return nullptr;
@@ -778,9 +1014,11 @@ std::shared_ptr<Engine::ModelTexture> Engine::Model::LoadTexture(const aiScene* 
 	auto texture = std::make_shared<ModelTexture>();
 	texture->channels = channels;
 
+	const size_t pixelCount = static_cast<size_t>(width) * height;
+
 	if (channels == 4)
 	{
-		for (size_t i = 3; i < static_cast<size_t>(width) * height * 4; i += 4)
+		for (size_t i = 3; i < pixelCount * 4; i += 4)
 		{
 			if (data[i] < 255)
 			{
@@ -788,6 +1026,29 @@ std::shared_ptr<Engine::ModelTexture> Engine::Model::LoadTexture(const aiScene* 
 				break;
 			}
 		}
+	}
+
+	if (channels >= 3)
+	{
+		const size_t step = std::max<size_t>(1, pixelCount / 4096);
+		double r = 0.0, g = 0.0, b = 0.0;
+		size_t samples = 0;
+
+		for (size_t p = 0; p < pixelCount; p += step)
+		{
+			const unsigned char* pixel = data + p * channels;
+			r += pixel[0];
+			g += pixel[1];
+			b += pixel[2];
+			++samples;
+		}
+
+		const double scale = 255.0 * static_cast<double>(samples);
+		r /= scale;
+		g /= scale;
+		b /= scale;
+
+		texture->looksLikeNormalMap = b > 0.6 && std::abs(r - 0.5) < 0.2 && std::abs(g - 0.5) < 0.2;
 	}
 
 	GLenum format = GL_RGBA;
@@ -845,13 +1106,6 @@ std::shared_ptr<Engine::ModelTexture> Engine::Model::LoadTexture(const aiScene* 
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapS);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapT);
-
-	if (useBorderColor)
-	{
-		const float border[4] = { 0, 0, 0, 0 };
-		glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
-	}
-
 	glGenerateMipmap(GL_TEXTURE_2D);
 
 	glBindTexture(GL_TEXTURE_2D, 0);
@@ -860,7 +1114,7 @@ std::shared_ptr<Engine::ModelTexture> Engine::Model::LoadTexture(const aiScene* 
 	return texture;
 }
 
-std::filesystem::path Engine::Model::ResolveTexturePath(const std::string& rawPath) const
+std::filesystem::path Engine::Model::ResolveTexturePath(const std::string& rawPath)
 {
 	std::string normalized = rawPath;
 	std::replace(normalized.begin(), normalized.end(), '\\', '/');
@@ -906,7 +1160,54 @@ std::filesystem::path Engine::Model::ResolveTexturePath(const std::string& rawPa
 		}
 	}
 
-	return {};
+	return filename.empty() ? std::filesystem::path() : FindInIndex(filename.string());
+}
+
+void Engine::Model::Render()
+{
+	if (!loaded)
+	{
+		return;
+	}
+
+	PrepareFrame();
+
+	glFrontFace(GL_CCW);
+	glCullFace(GL_BACK);
+	glEnable(GL_CULL_FACE);
+
+	if (!firstFrameRendered)
+	{
+		firstFrameRendered = true;
+
+		if (!drawn)
+		{
+			DrawModel();
+		}
+	}
+}
+
+void Engine::Model::Update()
+{
+	if (!loaded)
+	{
+		return;
+	}
+
+	PrepareFrame();
+	DrawModel();
+}
+
+void Engine::Model::PrepareFrame()
+{
+	shader.Activate();
+
+	glUniform3fv(uniform.ambientColor, 1, glm::value_ptr(ambientColor));
+	glUniform3fv(uniform.lightAttenuation, 1, glm::value_ptr(lightAttenuation));
+	glUniform1i(uniform.applyGamma, applyGamma ? 1 : 0);
+	glUniform1f(uniform.normalYSign, options.flipNormalGreen ? -1.0f : 1.0f);
+
+	RefreshWorldCache();
 }
 
 void Engine::Model::RefreshWorldCache()
@@ -946,11 +1247,13 @@ void Engine::Model::BindMaterial(const Material& material)
 	glUniform1i(uniform.usePBR, material.usePBR ? 1 : 0);
 	glUniform1i(uniform.specularMode, material.specularMode);
 	glUniform1i(uniform.occlusionUV1, material.occlusionUV1 ? 1 : 0);
+	glUniform1i(uniform.opacityChannel, material.opacityChannel);
 
 	glUniform1i(uniform.hasDiffuse, material.diffuse ? 1 : 0);
 	glUniform1i(uniform.hasNormal, material.normal ? 1 : 0);
 	glUniform1i(uniform.hasEmissive, material.emissive ? 1 : 0);
 	glUniform1i(uniform.hasOcclusion, material.occlusion ? 1 : 0);
+	glUniform1i(uniform.hasOpacity, material.opacity ? 1 : 0);
 
 	auto bind = [](GLenum unit, const std::shared_ptr<ModelTexture>& t)
 		{
@@ -966,6 +1269,32 @@ void Engine::Model::BindMaterial(const Material& material)
 	bind(GL_TEXTURE2, material.normal);
 	bind(GL_TEXTURE3, material.emissive);
 	bind(GL_TEXTURE4, material.occlusion);
+	bind(GL_TEXTURE5, material.opacity);
+}
+
+void Engine::Model::SetCullState(int cullMode, bool clockwise)
+{
+	if (appliedFrontFace != static_cast<int>(clockwise))
+	{
+		glFrontFace(clockwise ? GL_CW : GL_CCW);
+		appliedFrontFace = static_cast<int>(clockwise);
+	}
+
+	if (appliedCull == cullMode)
+	{
+		return;
+	}
+	appliedCull = cullMode;
+
+	if (cullMode == 0)
+	{
+		glDisable(GL_CULL_FACE);
+	}
+	else
+	{
+		glEnable(GL_CULL_FACE);
+		glCullFace(cullMode == 1 ? GL_BACK : GL_FRONT);
+	}
 }
 
 void Engine::Model::DrawItemNow(const DrawItem& item, bool blendPass)
@@ -984,8 +1313,6 @@ void Engine::Model::DrawItemNow(const DrawItem& item, bool blendPass)
 	glUniform1f(uniform.tbnSign, item.mirrored ? -1.0f : 1.0f);
 	glUniform1i(uniform.useVertexColor, options.useVertexColor && mesh.hasVertexColors ? 1 : 0);
 
-	glFrontFace(item.mirrored ? GL_CW : GL_CCW);
-
 	bool twoSided = material.doubleSided;
 	if (options.cullMode == CullMode::ForceCull)
 	{
@@ -999,21 +1326,19 @@ void Engine::Model::DrawItemNow(const DrawItem& item, bool blendPass)
 
 	if (!twoSided)
 	{
-		glEnable(GL_CULL_FACE);
-		glCullFace(GL_BACK);
+		SetCullState(1, item.mirrored);
 		DrawMesh(mesh);
 	}
 	else if (blendPass)
 	{
-		glEnable(GL_CULL_FACE);
-		glCullFace(GL_FRONT);
+		SetCullState(2, item.mirrored);
 		DrawMesh(mesh);
-		glCullFace(GL_BACK);
+		SetCullState(1, item.mirrored);
 		DrawMesh(mesh);
 	}
 	else
 	{
-		glDisable(GL_CULL_FACE);
+		SetCullState(0, item.mirrored);
 		DrawMesh(mesh);
 	}
 }
@@ -1024,30 +1349,14 @@ void Engine::Model::DrawMesh(const GPUMesh& mesh) const
 	glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, nullptr);
 }
 
-void Engine::Model::Render()
+void Engine::Model::DrawModel()
 {
-	if (!loaded)
-	{
-		return;
-	}
-
-	shader.Activate();
-
-	glUniformMatrix4fv(uniform.view, 1, GL_FALSE, glm::value_ptr(viewMatrix));
-	glUniformMatrix4fv(uniform.projection, 1, GL_FALSE, glm::value_ptr(projectionMatrix));
-	glUniform3fv(uniform.viewPosition, 1, glm::value_ptr(cameraPosition));
-	glUniform3fv(uniform.lightDirection, 1, glm::value_ptr(lightDirection));
-	glUniform3fv(uniform.lightColor, 1, glm::value_ptr(lightColor));
-	glUniform3fv(uniform.ambientColor, 1, glm::value_ptr(ambientColor));
-	glUniform1i(uniform.applyGamma, applyGamma ? 1 : 0);
-	glUniform1f(uniform.normalYSign, options.flipNormalGreen ? -1.0f : 1.0f);
-
-	RefreshWorldCache();
-
 	const GLboolean cullWasEnabled = glIsEnabled(GL_CULL_FACE);
 	const GLboolean blendWasEnabled = glIsEnabled(GL_BLEND);
 
 	lastMaterial = -1;
+	appliedCull = -1;
+	appliedFrontFace = -1;
 
 	for (size_t index : opaqueOrder)
 	{
@@ -1056,13 +1365,20 @@ void Engine::Model::Render()
 
 	if (!blendOrder.empty())
 	{
-		std::sort(blendOrder.begin(), blendOrder.end(), [this](size_t a, size_t b)
+		glm::vec3 camera(0.0f);
+		if (uniform.cameraPosition >= 0)
+		{
+			glGetUniformfv(shader.programID, uniform.cameraPosition, glm::value_ptr(camera));
+		}
+
+		std::sort(blendOrder.begin(), blendOrder.end(), [this, &camera](size_t a, size_t b)
 			{
-				const glm::vec3 da = drawItems[a].worldCenter - cameraPosition;
-				const glm::vec3 db = drawItems[b].worldCenter - cameraPosition;
+				const glm::vec3 da = drawItems[a].worldCenter - camera;
+				const glm::vec3 db = drawItems[b].worldCenter - camera;
 
 				return glm::dot(da, da) > glm::dot(db, db);
-			});
+			}
+		);
 
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -1082,22 +1398,333 @@ void Engine::Model::Render()
 	blendWasEnabled ? glEnable(GL_BLEND) : glDisable(GL_BLEND);
 	glBindVertexArray(0);
 	glActiveTexture(GL_TEXTURE0);
+
+	drawn = true;
 }
 
-void Engine::Model::Update()
+bool Engine::Model::IsLoaded() const
 {
+	return loaded;
 }
 
-void Engine::Model::SetCamera(const glm::mat4& view, const glm::mat4& projection, const glm::vec3& cameraPosition)
+size_t Engine::Model::GetMeshCount() const
 {
-	this->viewMatrix = view;
-	this->projectionMatrix = projection;
-	this->cameraPosition = cameraPosition;
+	return meshes.size();
 }
 
-void Engine::Model::SetDirectionalLight(const glm::vec3& directionToLight, const glm::vec3& color, const glm::vec3& ambient)
+size_t Engine::Model::GetInstanceCount() const
 {
-	lightDirection = glm::length(directionToLight) > 0.0f ? glm::normalize(directionToLight) : glm::vec3(0, 1, 0);
-	lightColor = color;
-	ambientColor = ambient;
+	return drawItems.size();
+}
+
+size_t Engine::Model::GetMaterialCount() const
+{
+	return materials.size();
+}
+
+size_t Engine::Model::GetTriangleCount() const
+{
+	return triangleCount;
+}
+
+void Engine::Model::ReportIssue(const std::string& path, const std::string& reason)
+{
+	const std::string key = currentMaterial + "|" + path + "|" + reason;
+	if (!reportedIssues.insert(key).second)
+	{
+		return;
+	}
+
+	textureIssues.emplace_back(TextureIssue{ currentMaterial, path, reason });
+
+	const std::string message = path.empty()
+		? std::format("'{}' {}", name, reason)
+		: std::format("'{}' material '{}': texture '{}' - {}", name, currentMaterial, path, reason);
+
+	Core::Log::Warn("Model", message);
+
+	if (options.onWarning)
+	{
+		options.onWarning(message);
+	}
+}
+
+void Engine::Model::CheckObjMaterialLibrary()
+{
+	currentMaterial = "(obj)";
+
+	std::ifstream file(filePath);
+	if (!file)
+	{
+		return;
+	}
+
+	std::vector<std::string> libraries;
+	std::string line;
+	for (int i = 0; i < 5000 && std::getline(file, line); ++i)
+	{
+		if (StartsWith(line, "mtllib"))
+		{
+			const std::string value = Trim(line.substr(6));
+			if (!value.empty())
+			{
+				libraries.emplace_back(value);
+			}
+		}
+	}
+
+	if (libraries.empty())
+	{
+		ReportIssue("", "the OBJ has no 'mtllib' line, so it has no materials and therefore no textures");
+		return;
+	}
+
+	for (const std::string& library : libraries)
+	{
+		std::string normalized = library;
+		std::replace(normalized.begin(), normalized.end(), '\\', '/');
+
+		std::error_code errorCode;
+		bool found = std::filesystem::is_regular_file(directory / normalized, errorCode);
+
+		if (!found && normalized.find(' ') != std::string::npos)
+		{
+			std::istringstream stream(normalized);
+			std::string token;
+			while (stream >> token)
+			{
+				found = found || std::filesystem::is_regular_file(directory / token, errorCode);
+			}
+		}
+
+		if (!found)
+		{
+			ReportIssue(library, "material library (.mtl) not found next to the OBJ, so no textures can be loaded");
+		}
+	}
+}
+
+std::filesystem::path Engine::Model::FindInIndex(const std::string& filename)
+{
+	if (!fileIndexBuilt)
+	{
+		fileIndexBuilt = true;
+
+		std::error_code errorCode;
+		const std::filesystem::path root = directory.parent_path().empty() ? directory : directory.parent_path();
+
+		size_t visited = 0;
+		for (std::filesystem::recursive_directory_iterator it(root, std::filesystem::directory_options::skip_permission_denied, errorCode), end; !errorCode && it != end && visited < 20000; it.increment(errorCode))
+		{
+			++visited;
+
+			if (!it->is_regular_file(errorCode))
+			{
+				continue;
+			}
+
+			const std::filesystem::path& path = it->path();
+			fileIndex.emplace(Lower(path.filename().string()), path);
+
+			if (IsImageExtension(Lower(path.extension().string())))
+			{
+				fileIndex.emplace("stem:" + Lower(path.stem().string()), path);
+			}
+		}
+	}
+
+	const std::filesystem::path query = filename;
+
+	if (auto it = fileIndex.find(Lower(query.filename().string())); it != fileIndex.end())
+	{
+		return it->second;
+	}
+	if (auto it = fileIndex.find("stem:" + Lower(query.stem().string())); it != fileIndex.end())
+	{
+		return it->second;
+	}
+
+	return {};
+}
+
+const std::vector<Engine::TextureIssue>& Engine::Model::GetTextureIssues() const
+{
+	return textureIssues;
+}
+
+bool Engine::Model::HasTextureIssues() const
+{
+	return !textureIssues.empty();
+}
+
+std::string Engine::Model::GetMaterialReport() const
+{
+	std::string result;
+
+	for (const Material& material : materials)
+	{
+		if (material.loaded)
+		{
+			result += std::format("{}: {}\n", material.name.empty() ? "(unnamed)" : material.name, material.report);
+		}
+	}
+
+	return result;
+}
+
+std::filesystem::path Engine::Model::DiscoverTexture(const std::string& materialName, TextureSlot slot)
+{
+	if (!localImagesBuilt)
+	{
+		localImagesBuilt = true;
+
+		std::error_code errorCode;
+		const std::filesystem::path root = directory.empty() ? std::filesystem::path(".") : directory;
+
+		size_t visited = 0;
+		for (std::filesystem::recursive_directory_iterator it(root, std::filesystem::directory_options::skip_permission_denied, errorCode), end; !errorCode && it != end && visited < 5000; it.increment(errorCode))
+		{
+			++visited;
+
+			if (!it->is_regular_file(errorCode))
+			{
+				continue;
+			}
+
+			const std::filesystem::path& path = it->path();
+			if (IsImageExtension(Lower(path.extension().string())))
+			{
+				localImages.emplace(Lower(path.stem().string()), path);
+			}
+		}
+	}
+
+	if (localImages.empty())
+	{
+		return {};
+	}
+
+	static const std::vector<std::string> diffuseSuffixes = { "", "_diffuse", "_albedo", "_basecolor", "_base_color", "_color", "_colour", "_col", "_diff", "_d", "_tex", "_texture", "-diffuse", "-albedo", "-color" };
+	static const std::vector<std::string> normalSuffixes = { "_normal", "_normals", "_nrm", "_norm", "_nor", "_n", "_normalgl", "_normal_gl", "_normaldx", "_bump", "-normal" };
+	static const std::vector<std::string> specularSuffixes = { "_specular", "_spec", "_s", "_gloss", "_glossiness", "-specular" };
+	static const std::vector<std::string> emissiveSuffixes = { "_emissive", "_emission", "_emit", "_glow", "_e" };
+	static const std::vector<std::string> occlusionSuffixes = { "_ao", "_occlusion", "_ambientocclusion", "_ambient_occlusion" };
+
+	const std::vector<std::string>* suffixes = &diffuseSuffixes;
+	switch (slot)
+	{
+	case TextureSlot::Normal: suffixes = &normalSuffixes; break;
+	case TextureSlot::Specular: suffixes = &specularSuffixes; break;
+	case TextureSlot::Emissive: suffixes = &emissiveSuffixes; break;
+	case TextureSlot::Occlusion: suffixes = &occlusionSuffixes; break;
+	default: break;
+	}
+
+	auto looksLikeOtherSlot = [&](const std::string& stem)
+		{
+			for (const std::vector<std::string>* list : { &normalSuffixes, &specularSuffixes, &emissiveSuffixes, &occlusionSuffixes })
+			{
+				for (const std::string& suffix : *list)
+				{
+					if (EndsWith(stem, suffix))
+					{
+						return true;
+					}
+				}
+			}
+
+			return false;
+		};
+
+	std::vector<std::string> bases;
+	auto addBase = [&](std::string base)
+		{
+			base = Lower(Trim(base));
+
+			const size_t dot = base.rfind('.');
+			if (dot != std::string::npos && dot + 1 < base.size() && std::all_of(base.begin() + dot + 1, base.end(), [](unsigned char c) { return std::isdigit(c) != 0; }))
+			{
+				base.erase(dot);
+			}
+
+			for (const std::string tail : { "_mat", "-mat", " mat", "_material", "-material", " material" })
+			{
+				if (EndsWith(base, tail))
+				{
+					base.erase(base.size() - tail.size());
+				}
+			}
+
+			if (base.empty())
+			{
+				return;
+			}
+
+			std::string underscored = base;
+			std::replace(underscored.begin(), underscored.end(), ' ', '_');
+
+			for (const std::string& candidate : { base, underscored })
+			{
+				if (std::find(bases.begin(), bases.end(), candidate) == bases.end())
+				{
+					bases.emplace_back(candidate);
+				}
+			}
+		};
+
+	addBase(materialName);
+	addBase(std::filesystem::path(filePath).stem().string());
+
+	for (const std::string& base : bases)
+	{
+		for (const std::string& suffix : *suffixes)
+		{
+			if (auto it = localImages.find(base + suffix); it != localImages.end())
+			{
+				return it->second;
+			}
+		}
+	}
+
+	if (slot != TextureSlot::Diffuse)
+	{
+		return {};
+	}
+
+	for (const std::string& base : bases)
+	{
+		if (base.size() < 3)
+		{
+			continue;
+		}
+
+		std::string bestStem;
+		std::filesystem::path best;
+		for (const auto& [stem, path] : localImages)
+		{
+			if (StartsWith(stem, base) && !looksLikeOtherSlot(stem) && (bestStem.empty() || stem < bestStem))
+			{
+				bestStem = stem;
+				best = path;
+			}
+		}
+
+		if (!best.empty())
+		{
+			return best;
+		}
+	}
+
+	std::filesystem::path only;
+	int count = 0;
+	for (const auto& [stem, path] : localImages)
+	{
+		if (!looksLikeOtherSlot(stem))
+		{
+			only = path;
+			++count;
+		}
+	}
+
+	return count == 1 ? only : std::filesystem::path();
 }

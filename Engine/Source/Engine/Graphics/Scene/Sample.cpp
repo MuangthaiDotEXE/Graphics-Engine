@@ -129,6 +129,17 @@ Engine::Sample::Sample(Core::App& app)
 	triangle->transform.position = glm::vec3(-5.0f, 1.0f, -5.0f);
 	meshes.emplace_back(std::move(triangle));
 
+	ModelImportOptions options;
+	options.fitSize = 4.0f;
+	options.placeOnGround = true;
+	options.centerXZ = true;
+
+	auto model = std::make_unique<Model>(ProjectDirectory "/Asset/Model/Sushi Bar/SushiBar.obj", options);
+	model->name = "Sushi Bar";
+	model->transform.position = glm::vec3(0.0f, 1.0f, 5.0f);
+	model->transform.rotation = glm::vec3(0.0f, 180.0f, 0.0f);
+	meshes.emplace_back(std::move(model));
+
 	auto floor = std::make_unique<Plane>(meshShader);
 	floor->name = "Floor";
 	floor->transform.scale = glm::vec3(10.0f, 10.0f, 10.0f);
