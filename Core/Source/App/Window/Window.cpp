@@ -95,7 +95,7 @@ namespace
 
 	static void ErrorCallback(int error, const char* description)
 	{
-		Core::Log::Error("Window", std::format("GLFW error {}: {}", error, description));
+		Core::Log::Error("Core", "Window", std::format("GLFW error {}: {}", error, description));
 	}
 }
 
@@ -106,7 +106,7 @@ Core::Window::Window(const WindowData& windowData, GraphicsAPI graphicsAPI)
 
 	if (!glfwInit())
 	{
-		Log::Critical("Window", "Failed to initialize window library");
+		Log::Critical("Core", "Window", "Failed to initialize window library");
 		throw std::runtime_error("Failed to initialize window (GLFW windowing API)\n");
 	}
 
@@ -126,7 +126,7 @@ Core::Window::Window(const WindowData& windowData, GraphicsAPI graphicsAPI)
 		{
 			glfwTerminate();
 
-			Log::Critical("GRAPHICS", "Vulkan graphics API is not supported");
+			Log::Critical("Core", "Graphics", "Vulkan graphics API is not supported");
 			throw std::runtime_error("Vulkan graphics API is not supported (GLFW windowing API)\n");
 		}
 
@@ -142,7 +142,7 @@ Core::Window::Window(const WindowData& windowData, GraphicsAPI graphicsAPI)
 	{
 		glfwTerminate();
 
-		Log::Critical("Window", "Failed to create window");
+		Log::Critical("Core", "Window", "Failed to create window");
 		throw std::runtime_error("Failed to create window (GLFW windowing API)\n");
 	}
 
@@ -180,7 +180,7 @@ Core::Window::Window(const WindowData& windowData, GraphicsAPI graphicsAPI)
 	}
 	else if (windowData.icon.has_value() && !std::filesystem::exists(*windowData.icon))
 	{
-		Log::Warn("Window", std::format("Failed to load icon with path: '{}'. Application will use operating system's default icon instead", *windowData.icon));
+		Log::Warn("Core", "Window", std::format("Failed to load icon with path: '{}'. Application will use operating system's default icon instead", *windowData.icon));
 	}
 
 	restoredWidth = windowData.width;
@@ -303,7 +303,7 @@ GLFWwindow* Core::Window::GetWindow() const
 {
 	if (window == nullptr || !window)
 	{
-		Log::Critical("Window", "Failed to return window because window does not exist");
+		Log::Critical("Core", "Window", "Failed to return window because window does not exist");
 		throw std::runtime_error("Failed to return window because window does not exist (GLFW windowing API)");
 	}
 
@@ -377,7 +377,7 @@ void Core::Window::SetIcon(const std::string& path)
 	}
 	else if (!path.empty() && !std::filesystem::exists(path))
 	{
-		Log::Warn("Window", std::format("Failed to load icon with path: '{}'", path));
+		Log::Warn("Core", "Window", std::format("Failed to load icon with path: '{}'", path));
 	}
 }
 
@@ -496,14 +496,14 @@ void Core::Window::SaveState()
 	std::filesystem::create_directories(windowStatePath.parent_path(), error);
 	if (error)
 	{
-		Log::Error("Window", std::format("Failed to create configuration directory: {}", error.message()));
+		Log::Error("Core", "Window", std::format("Failed to create configuration directory: {}", error.message()));
 		return;
 	}
 
 	std::ofstream file(windowStatePath, std::ios::out | std::ios::trunc);
 	if (!file)
 	{
-		Log::Error("Window", std::format("Failed to open window state settings file: '{}'", windowStatePath.generic_string()));
+		Log::Error("Core", "Window", std::format("Failed to open window state settings file: '{}'", windowStatePath.generic_string()));
 		return;
 	}
 
@@ -519,12 +519,12 @@ void Core::Window::SaveState()
 
 	if (!file)
 	{
-		Log::Error("Window", std::format("Failed to write window state settings file: '{}'", windowStatePath.generic_string()));
+		Log::Error("Core", "Window", std::format("Failed to write window state settings file: '{}'", windowStatePath.generic_string()));
 		return;
 	}
 
 #ifndef NDEBUG
-	Log::Info("Window", std::format("Save window state settings to: '{}'", std::filesystem::absolute(windowStatePath).generic_string()));
+	Log::Info("Core", "Window", std::format("Save window state settings to: '{}'", std::filesystem::absolute(windowStatePath).generic_string()));
 #endif
 }
 
@@ -547,7 +547,7 @@ bool Core::Window::LoadState(WindowState& windowState)
 
 	auto WarnInvalid = [&](const std::string& reason) -> void
 		{
-			Log::Warn("Window", std::format("Invalid window state settings file: '{}': {}", windowStatePath.generic_string(), reason));
+			Log::Warn("Core", "Window", std::format("Invalid window state settings file: '{}': {}", windowStatePath.generic_string(), reason));
 		};
 
 	auto ParseIntegerField = [&](const std::string& key, const std::string& value, int& destination, bool& found) -> bool
@@ -670,7 +670,7 @@ void Core::Window::ResetState()
 
 	if (!std::filesystem::remove(windowStatePath, error) && error)
 	{
-		Log::Warn("Window", std::format("Failed to remove window state settings file: {}", error.message()));
+		Log::Warn("Core", "Window", std::format("Failed to remove window state settings file: {}", error.message()));
 	}
 
 	if (fullscreenMode)
@@ -689,6 +689,6 @@ void Core::Window::ResetState()
 	glfwGetWindowPos(window, &restoredX, &restoredY);
 
 #ifndef NDEBUG
-	Log::Debug("Window", "Reset window state settings to default value");
+	Log::Debug("Core", "Window", "Reset window state settings to default value");
 #endif
 }

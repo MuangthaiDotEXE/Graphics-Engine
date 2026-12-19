@@ -3,7 +3,7 @@
 Engine::Engine::Engine(const Core::AppData& appData, SceneType initialSceneType, UI ui)
 	: app(appData), uiLayer(app.window.get())
 {
-	Core::Log::Info("Engine", "Initialize engine...");
+	Core::Log::Info("Engine", "Engine", "Initialize engine...");
 
 	InitializeScene(initialSceneType);
 	
@@ -15,8 +15,8 @@ Engine::Engine::Engine(const Core::AppData& appData, SceneType initialSceneType,
 
 Engine::Engine::~Engine()
 {
-	Core::Log::Info("Engine", "Terminate engine...");
-	Core::Log::Info("Engine", "Done");
+	Core::Log::Info("Engine", "Engine", "Terminate engine...");
+	Core::Log::Info("Engine", "Engine", "Done");
 	Core::Log::Shutdown();
 }
 
@@ -68,7 +68,7 @@ void Engine::Engine::SwitchScene(SceneType sceneType)
 
 void Engine::Engine::CreateUIs()
 {
-	Core::Log::Info("User interface", "Create user interface...");
+	Core::Log::Info("Engine", "User interface", "Create user interface...");
 
 	auto uiDefault = std::make_unique<UserInterface::Default>(
 		app.window.get(),
@@ -98,12 +98,12 @@ std::unique_ptr<Engine::Scene> Engine::Engine::CreateScene(SceneType sceneType)
 
 void Engine::Engine::InitializeScene(SceneType sceneType)
 {
-	Core::Log::Info("Scene", "Loading scene...");
+	Core::Log::Info("Engine", "Scene", "Loading scene...");
 
 	activeSceneType = sceneType;
 	scene = CreateScene(sceneType);
 
-	Core::Log::Info("Scene", std::format("Loaded scene: {}", scene.get()->name));
+	Core::Log::Info("Engine", "Scene", std::format("Loaded scene: {}", scene.get()->name));
 
 	sample = dynamic_cast<Sample*>(scene.get());
 	world = dynamic_cast<World*>(scene.get());

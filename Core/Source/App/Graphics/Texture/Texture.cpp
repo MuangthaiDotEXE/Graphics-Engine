@@ -73,7 +73,7 @@ GLuint Core::Texture::LoadTexture(const std::string& path, GLuint slot)
 	unsigned char* image = stbi_load(path.c_str(), &width, &height, &colorChannels, 0);
 	if (!image)
 	{
-		Log::Error("Graphics", std::format("Failed to load texture from path: '{}'", path));
+		Log::Error("Core", "Graphics", std::format("Failed to load texture from path: '{}'", path));
 	}
 
 	GLuint id;
@@ -100,7 +100,7 @@ GLuint Core::Texture::LoadTexture(const std::string& path, GLuint slot)
 	}
 	else
 	{
-		Log::Error("Graphics", std::format(R"(Failed to recognize texture type
+		Log::Error("Core", "Graphics", std::format(R"(Failed to recognize texture type
 	path: {}
 	width: {}
 	height: {}

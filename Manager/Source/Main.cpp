@@ -1,3 +1,6 @@
+#include <print>
+#include <cstdio>
+
 #include "Manager/Manager.h"
 
 int main(int argc, char** argv)
@@ -18,6 +21,19 @@ int main(int argc, char** argv)
 
 	try
 	{
+		for (size_t i = 0; i < argc; ++i)
+		{
+			if (std::string(argv[i]) == "--print")
+			{
+				std::println(stdout, "{}\n", std::string(argv[i + 1]));
+			}
+
+			if (std::string(argv[i]) == "--version")
+			{
+				std::println(stdout, "{} {}\n", managerData.GetTitle(), managerData.GetVersion());
+			}
+		}
+
 		Manager::Manager manager(managerData);
 
 		manager.Render();
@@ -25,7 +41,7 @@ int main(int argc, char** argv)
 	}
 	catch (const std::exception& exception)
 	{
-		Core::Log::Critical("Application", std::format("An exception was thrown: {}", exception.what()));
+		Core::Log::Critical("Manager", "Application", std::format("An exception was thrown: {}", exception.what()));
 
 		return 1;
 	}

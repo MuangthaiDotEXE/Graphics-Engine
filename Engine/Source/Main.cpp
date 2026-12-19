@@ -75,7 +75,7 @@ int main(int argc, char** argv)
 
 		initializeTime.Stop();
 #ifndef NDEBUG
-		Core::Log::Debug("Application", std::format("Application finished initialization in {} ({})", initializeTime.GetDurationInMilliseconds(), std::chrono::duration<double>(initializeTime.GetDurationInMilliseconds())));
+		Core::Log::Debug("Engine", "Application", std::format("Application finished initialization in {} ({})", initializeTime.GetDurationInMilliseconds(), std::chrono::duration<double>(initializeTime.GetDurationInMilliseconds())));
 #endif
 
 		engine.Render();
@@ -83,14 +83,14 @@ int main(int argc, char** argv)
 	}
 	catch (const std::exception& exception)
 	{
-		Core::Log::Critical("Application", std::format("An exception was thrown: {}", exception.what()));
+		Core::Log::Critical("Engine", "Application", std::format("An exception was thrown: {}", exception.what()));
 
 		return 1;
 	}
 
 	appTime.Stop();
 #ifndef NDEBUG
-	Core::Log::Debug("Application", std::format("Application finished running in {} ({})", appTime.GetDurationInMilliseconds(), std::chrono::duration<double>(appTime.GetDurationInMilliseconds())));
+	Core::Log::Debug("Engine", "Application", std::format("Application finished running in {} ({})", appTime.GetDurationInMilliseconds(), std::chrono::duration<double>(appTime.GetDurationInMilliseconds())));
 #endif
 
 	return 0;

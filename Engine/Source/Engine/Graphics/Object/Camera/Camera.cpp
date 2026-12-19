@@ -14,7 +14,7 @@ Engine::Camera::Camera(GLFWwindow* window, ProjectionMode projectionMode, Rotati
 
 	if (GetRotationMode() == RotationMode::Quaternion)
 	{
-		Core::Log::Warn("Math", "Quaternion rotation is currently not working properly. Please use Euler rotation if possible");
+		Core::Log::Warn("Engine", "Math", "Quaternion rotation is currently not working properly. Please use Euler rotation if possible");
 	}
 
 	if (glm::length(position) < 0.0001f)

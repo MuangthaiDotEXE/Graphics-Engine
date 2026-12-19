@@ -177,7 +177,7 @@ void Engine::Model::Load()
 {
 	if (!std::filesystem::exists(filePath))
 	{
-		Core::Log::Error("Model", std::format("File not found: '{}'", filePath));
+		Core::Log::Error("Engine", "Model", std::format("File not found: '{}'", filePath));
 		return;
 	}
 
@@ -219,7 +219,7 @@ void Engine::Model::Load()
 	const aiScene* scene = importer.ReadFile(filePath, flags);
 	if (!scene || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) || !scene->mRootNode)
 	{
-		Core::Log::Error("Model", std::format("Failed to import '{}': {}", filePath, importer.GetErrorString()));
+		Core::Log::Error("Engine", "Model", std::format("Failed to import '{}': {}", filePath, importer.GetErrorString()));
 		return;
 	}
 
@@ -324,12 +324,12 @@ void Engine::Model::Load()
 
 	if (!textureIssues.empty())
 	{
-		Core::Log::Warn("Model", std::format("'{}': {} texture problem(s). Use GetTextureIssues() / GetMaterialReport() for details", filePath, textureIssues.size()));
+		Core::Log::Warn("Engine", "Model", std::format("'{}': {} texture problem(s). Use GetTextureIssues() / GetMaterialReport() for details", filePath, textureIssues.size()));
 	}
 
 	if (!loaded)
 	{
-		Core::Log::Warn("Model", std::format("'{}' imported but contains no renderable triangle meshes", filePath));
+		Core::Log::Warn("Engine", "Model", std::format("'{}' imported but contains no renderable triangle meshes", filePath));
 	}
 }
 
@@ -825,7 +825,7 @@ std::unique_ptr<Engine::Model::GPUMesh> Engine::Model::BuildMesh(const aiScene* 
 		if (total > 0 && wrong * 2 > total)
 		{
 			flip = true;
-			Core::Log::Warn("Model", std::format("Mesh '{}': winding disagrees with normals on {}/{} triangles, flipping", mesh->mName.C_Str(), wrong, total));
+			Core::Log::Warn("Engine", "Model", std::format("Mesh '{}': winding disagrees with normals on {}/{} triangles, flipping", mesh->mName.C_Str(), wrong, total));
 		}
 	}
 
@@ -1441,7 +1441,7 @@ void Engine::Model::ReportIssue(const std::string& path, const std::string& reas
 		? std::format("'{}' {}", name, reason)
 		: std::format("'{}' material '{}': texture '{}' - {}", name, currentMaterial, path, reason);
 
-	Core::Log::Warn("Model", message);
+	Core::Log::Warn("Engine", "Model", message);
 
 	if (options.onWarning)
 	{

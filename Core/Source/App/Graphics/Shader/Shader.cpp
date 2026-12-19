@@ -12,7 +12,7 @@ Core::Shader::Shader(const std::string& vertexPath, const std::string& fragmentP
     else
     {
 #ifndef NDEBUG
-        Log::Warn("Shader", "Trying to read the string directly because the given string could not be found as shader file path");
+        Log::Warn("Core", "Shader", "Trying to read the string directly because the given string could not be found as shader file path");
 #endif
 
         vertexCode = vertexPath;
@@ -70,7 +70,7 @@ void Core::Shader::Error(GLuint shader, const std::string& type)
         if (completed == GL_FALSE)
         {
             glGetProgramInfoLog(shader, 1024, NULL, infoLog);
-            Log::Error("Shader", std::format("{}", infoLog));
+            Log::Error("Core", "Shader", std::format("{}", infoLog));
         }
     }
     else
@@ -80,7 +80,7 @@ void Core::Shader::Error(GLuint shader, const std::string& type)
         if (completed == GL_FALSE)
         {
             glGetShaderInfoLog(shader, 1024, NULL, infoLog);
-            Log::Error("Shader", std::format("{}", infoLog));
+            Log::Error("Core", "Shader", std::format("{}", infoLog));
         }
     }
 }

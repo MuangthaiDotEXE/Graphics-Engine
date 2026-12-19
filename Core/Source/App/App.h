@@ -26,7 +26,7 @@ namespace Core
 {
 	struct AppData
 	{
-		WindowData windowData;
+		WindowData windowData = WindowData();
 		GraphicsAPI graphicsAPI = GraphicsAPI::OpenGL;
 
 		int buildNumber = 1;

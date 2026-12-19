@@ -6,7 +6,7 @@ std::string Core::Utility::ReadFile(const std::string& path)
 
     if (!file)
     {
-        Core::Log::Error("Input/Output", std::format("Failed to open/read the file: '{}'. No such file or directory", path));
+        Core::Log::Error("Core", "Input/Output", std::format("Failed to open/read the file: '{}'. No such file or directory", path));
     }
 
     std::string content;

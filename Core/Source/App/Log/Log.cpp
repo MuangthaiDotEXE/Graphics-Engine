@@ -108,7 +108,7 @@ void Core::Log::SetLevel(LogLevel level)
     minLevel = level;
 }
 
-void Core::Log::Write(LogLevel level, std::string_view category, std::string_view message)
+void Core::Log::Write(LogLevel level, std::string_view source, std::string_view category, std::string_view message)
 {
     std::scoped_lock lock(logMutex);
 
@@ -117,7 +117,7 @@ void Core::Log::Write(LogLevel level, std::string_view category, std::string_vie
         return;
     }
 
-    const std::string line = std::format("[{}] [{}] [{}] {}", Timestamp(), LevelName(level), std::string(category), std::string(message));
+    const std::string line = std::format("[{}] [{}] [{}: {}] {}", Timestamp(), LevelName(level), std::string(source), std::string(category), std::string(message));
     const std::string defaultColor = "\033[0m";
 
     std::print("{}{}{}\n", LevelColor(level), line, defaultColor);
@@ -134,7 +134,7 @@ void Core::Log::Write(LogLevel level, std::string_view category, std::string_vie
 
 void Core::Log::Shutdown()
 {
-    Info("Log", std::format("Log file saved to: '{}'", std::filesystem::absolute(path).generic_string()));
+    Info("Core", "Log", std::format("Log file saved to: '{}'", std::filesystem::absolute(path).generic_string()));
     std::scoped_lock lock(logMutex);
 
     if (logFile.is_open())
@@ -144,42 +144,42 @@ void Core::Log::Shutdown()
     }
 }
 
-void Core::Log::Trace(std::string_view category, std::string_view message)
+void Core::Log::Trace(std::string_view source, std::string_view category, std::string_view message)
 {
-    Write(LogLevel::Trace, category, message);
+    Write(LogLevel::Trace, source, category, message);
 }
 
-void Core::Log::Debug(std::string_view category, std::string_view message)
+void Core::Log::Debug(std::string_view source, std::string_view category, std::string_view message)
 {
-    Write(LogLevel::Debug, category, message);
+    Write(LogLevel::Debug, source, category, message);
 }
 
-void Core::Log::Info(std::string_view category, std::string_view message)
+void Core::Log::Info(std::string_view source, std::string_view category, std::string_view message)
 {
-    Write(LogLevel::Info, category, message);
+    Write(LogLevel::Info, source, category, message);
 }
 
-void Core::Log::Warn(std::string_view category, std::string_view message)
+void Core::Log::Warn(std::string_view source, std::string_view category, std::string_view message)
 {
-    Write(LogLevel::Warn, category, message);
+    Write(LogLevel::Warn, source, category, message);
 }
 
-void Core::Log::Error(std::string_view category, std::string_view message)
+void Core::Log::Error(std::string_view source, std::string_view category, std::string_view message)
 {
-    Write(LogLevel::Error, category, message);
+    Write(LogLevel::Error, source, category, message);
 }
 
-void Core::Log::Critical(std::string_view category, std::string_view message)
+void Core::Log::Critical(std::string_view source, std::string_view category, std::string_view message)
 {
-    Write(LogLevel::Critical, category, message);
+    Write(LogLevel::Critical, source, category, message);
 }
 
-void Core::Log::Test(std::string_view category, std::string_view message)
+void Core::Log::Test(std::string_view source, std::string_view category, std::string_view message)
 {
-    Trace(category, message);
-    Debug(category, message);
-    Info(category, message);
-    Warn(category, message);
-    Error(category, message);
-    Critical(category, message);
+    Trace(source, category, message);
+    Debug(source, category, message);
+    Info(source, category, message);
+    Warn(source, category, message);
+    Error(source, category, message);
+    Critical(source, category, message);
 }

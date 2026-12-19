@@ -111,7 +111,7 @@ void Engine::UserInterface::Default::DefaultWindow()
 		glClearColor(skyColor.r, skyColor.g, skyColor.b, 1.0f);
 		if (currentSkyColor != skyColor)
 		{
-			Core::Log::Debug("User interface", std::format("Sky color (RGB): {}, {}, {}", skyColor.r * 255, skyColor.g * 255, skyColor.b * 255));
+			Core::Log::Debug("Engine", "User interface", std::format("Sky color (RGB): {}, {}, {}", skyColor.r * 255, skyColor.g * 255, skyColor.b * 255));
 			currentSkyColor = skyColor;
 		}
 
@@ -130,7 +130,7 @@ void Engine::UserInterface::Default::DefaultWindow()
 				glfwSwapInterval(false);
 			}
 
-			Core::Log::Debug("User interface", std::format("Monitor sync (V-Sync): {}", vSync ? "Enable" : "Disable"));
+			Core::Log::Debug("Engine", "User interface", std::format("Monitor sync (V-Sync): {}", vSync ? "Enable" : "Disable"));
 		}
 
 		ImGui::Text("Wireframe");
@@ -148,14 +148,14 @@ void Engine::UserInterface::Default::DefaultWindow()
 				glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 			}
 
-			Core::Log::Debug("User interface", std::format("Wireframe: {}", wireframe ? "Enabled" : "Disabled"));
+			Core::Log::Debug("Engine", "User interface", std::format("Wireframe: {}", wireframe ? "Enabled" : "Disabled"));
 		}
 
 		ImGui::Text("Text");
 		ImGui::SameLine(0, 10);
 		if (ImGui::Button("Button"))
 		{
-			Core::Log::Debug("User interface", "Button pressed!");
+			Core::Log::Debug("Engine", "User interface", "Button pressed!");
 		}
 	}
 

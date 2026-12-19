@@ -70,14 +70,14 @@ Core::App::App(const AppData& data)
 		std::println(stderr, "\033[31m[Error] Failed to initialize application logger. Logging is unavailable\033[0m\n");
 	}
 
-	Log::Info("Application", std::format("{} {}", title, version));
-	Log::Info("Application", std::format("Operating system: {}", operatingSystem));
-	Log::Info("Application", std::format("Graphics API: {} API", api));
+	Log::Info("Core", "Application", std::format("{} {}", title, version));
+	Log::Info("Core", "Application", std::format("Operating system: {}", operatingSystem));
+	Log::Info("Core", "Application", std::format("Graphics API: {} API", api));
 	if (api == "Vulkan") 
 	{
-		Log::Warn("Graphics", "Vulkan graphics API is currently in an unstable state (Expect crashes). If possible, please avoid using it");
+		Log::Warn("Core", "Graphics", "Vulkan graphics API is currently in an unstable state (Expect crashes). If possible, please avoid using it");
 	}
-	Log::Info("Application", std::format("Build: {}", GetConfigurations()));
+	Log::Info("Core", "Application", std::format("Build: {}", GetConfigurations()));
 	PrintGraphicsInformation();
 
 	running = true;
@@ -105,7 +105,7 @@ void Core::App::Update()
 
 void Core::App::PrintGraphicsInformation()
 {
-	Log::Info("Graphics", std::format(R"(Graphics device information:
+	Log::Info("Core", "Graphics", std::format(R"(Graphics device information:
 	> Vendor:           {}
 	> Renderer:         {}
 	> Version:          {}
@@ -115,7 +115,7 @@ void Core::App::PrintGraphicsInformation()
 
 void Core::App::Quit()
 {
-	Log::Info("Application", "Shutdown application...");
+	Log::Info("Core", "Application", "Shutdown application...");
 	window->Close();
 }
 
